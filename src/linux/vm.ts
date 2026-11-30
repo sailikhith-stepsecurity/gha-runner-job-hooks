@@ -12,6 +12,7 @@ import { Config } from "../lib/config";
 import { toBase64Utf8 } from "../lib/encoding";
 import { getGithubRunContext } from "../lib/github-context";
 import {
+  readAgentApiKey,
   readCorrelationId,
   updateLinuxAgentJsonForJob,
 } from "../lib/agent-json";
@@ -19,8 +20,13 @@ import { emitLinuxMarker } from "../lib/markers";
 import {
   fetchWorkflowPolicyCheck,
   handleBlockedRunPolicyEvaluation,
+  WorkflowPolicyCheckParams,
 } from "../lib/policy";
 import { AGENT_LOG_GROUP, printFileGroup } from "../lib/files";
+import {
+  cleanupSecureRegistry,
+  setupSecureRegistry,
+} from "../lib/secure-registry";
 import { fetchAndAppendSummary, SummaryOutcome } from "../lib/summary";
 import {
   agentServiceIsActive,
@@ -39,16 +45,15 @@ export async function runPersistentPreHook(): Promise<void> {
   let hasPrejobPolicy = false;
   logInfo("PRE-JOB HOOK: Checking for policy from policy store...");
 
-  const { hasPolicy, runPolicyEvaluation } = await fetchWorkflowPolicyCheck(
-    {
-      owner: ctx.owner,
-      repo: ctx.repo,
-      workflow: ctx.workflow,
-      runId: ctx.runId,
-      correlationId,
-    },
-    Config.hooks.retry,
-  );
+  const policyParams: WorkflowPolicyCheckParams = {
+    owner: ctx.owner,
+    repo: ctx.repo,
+    workflow: ctx.workflow,
+    runId: ctx.runId,
+    correlationId,
+  };
+  const { hasPolicy, secureRegistryEnabled, runPolicyEvaluation } =
+    await fetchWorkflowPolicyCheck(policyParams, Config.hooks.retry);
 
   handleBlockedRunPolicyEvaluation(runPolicyEvaluation);
   logInfo(
@@ -82,6 +87,8 @@ export async function runPersistentPreHook(): Promise<void> {
     logWarning(`${Config.linux.files.agentStatus} did not appear before timeout`);
   }
 
+  await setupVmSecureRegistry(secureRegistryEnabled, correlationId);
+
   logInfo("PRE-JOB HOOK: completed successfully");
 }
 
@@ -96,16 +103,15 @@ export async function runEphemeralPreHook(): Promise<void> {
 
   logInfo("PRE-JOB HOOK: Checking for policy from policy store...");
 
-  const { hasPolicy, runPolicyEvaluation } = await fetchWorkflowPolicyCheck(
-    {
-      owner: ctx.owner,
-      repo: ctx.repo,
-      workflow: ctx.workflow,
-      runId: ctx.runId,
-      correlationId,
-    },
-    Config.hooks.retry,
-  );
+  const policyParams: WorkflowPolicyCheckParams = {
+    owner: ctx.owner,
+    repo: ctx.repo,
+    workflow: ctx.workflow,
+    runId: ctx.runId,
+    correlationId,
+  };
+  const { hasPolicy, secureRegistryEnabled, runPolicyEvaluation } =
+    await fetchWorkflowPolicyCheck(policyParams, Config.hooks.retry);
 
   handleBlockedRunPolicyEvaluation(runPolicyEvaluation);
   logInfo(
@@ -122,6 +128,8 @@ export async function runEphemeralPreHook(): Promise<void> {
   } else {
     logInfo("No policy configured from policy store");
   }
+
+  await setupVmSecureRegistry(secureRegistryEnabled, correlationId);
 
   logInfo("PRE-JOB HOOK: completed successfully");
 }
@@ -168,6 +176,8 @@ export async function runPersistentPostHook(): Promise<void> {
   );
   logLinuxSummaryOutcome(outcome);
 
+  await cleanupSecureRegistry();
+
   printFileGroup(Config.linux.files.agentLog, AGENT_LOG_GROUP);
 
   removeLinuxJobStateFiles();
@@ -210,12 +220,25 @@ export async function runEphemeralPostHook(): Promise<void> {
   );
   logLinuxSummaryOutcome(outcome);
 
+  await cleanupSecureRegistry();
+
   printFileGroup(Config.linux.files.agentLog, AGENT_LOG_GROUP);
 }
 
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
+
+async function setupVmSecureRegistry(
+  enabled: boolean,
+  correlationId: string,
+): Promise<void> {
+  await setupSecureRegistry({
+    enabled,
+    correlationId,
+    apiKey: readAgentApiKey(Config.linux.files.agentJson),
+  });
+}
 
 export function logLinuxSummaryOutcome(outcome: SummaryOutcome): void {
   if (outcome.status === "written") {

@@ -77,7 +77,35 @@ export function appendSummaryMarkdown(markdown: string): void {
     return;
   }
 
-  fs.appendFileSync(ctx.stepSummaryPath, markdown, "utf8");
+  fs.appendFileSync(
+    ctx.stepSummaryPath,
+    blockSeparator(ctx.stepSummaryPath) + markdown,
+    "utf8",
+  );
+}
+
+// Start appended markdown on a new block.
+function blockSeparator(filePath: string): string {
+  try {
+    const size = fs.statSync(filePath).size;
+    if (size === 0) {
+      return "";
+    }
+    const tail = Buffer.alloc(Math.min(2, size));
+    const fd = fs.openSync(filePath, "r");
+    try {
+      fs.readSync(fd, tail, 0, tail.length, size - tail.length);
+    } finally {
+      fs.closeSync(fd);
+    }
+    const text = tail.toString("utf8");
+    if (text.endsWith("\n\n")) {
+      return "";
+    }
+    return text.endsWith("\n") ? "\n" : "\n\n";
+  } catch {
+    return "";
+  }
 }
 
 // Status cells read "❌ Blocked" / "✅ Allowed". Matching the cell, not the word,

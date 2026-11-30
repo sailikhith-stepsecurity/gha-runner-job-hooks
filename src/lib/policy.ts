@@ -13,6 +13,7 @@ import { appendSummaryMarkdown } from "./summary";
 export type WorkflowPolicyCheckResult = {
   hasPolicy: boolean;
   shouldSleep: boolean;
+  secureRegistryEnabled: boolean;
   runPolicyEvaluation: RunPolicyEvaluation | null;
 };
 
@@ -88,6 +89,7 @@ export async function fetchWorkflowPolicyCheck(
       return {
         hasPolicy: false,
         shouldSleep: false,
+        secureRegistryEnabled: false,
         runPolicyEvaluation: null,
       };
     }
@@ -105,10 +107,12 @@ export async function fetchWorkflowPolicyCheck(
     return {
       hasPolicy: false,
       shouldSleep: false,
+      secureRegistryEnabled: false,
       runPolicyEvaluation: null,
     };
   }
 }
+
 
 // GET .../actions/policies/workflow-policy/status — polled by the ARC pre-hook
 // while waiting for a block-mode policy to be applied.
@@ -226,6 +230,7 @@ export function handleBlockedRunPolicyEvaluation(
 type WorkflowPolicyCheckResponse = {
   has_policy?: unknown;
   should_sleep?: unknown;
+  secure_registry_enabled?: unknown;
   run_policy_evaluation?: unknown;
 };
 
@@ -275,7 +280,8 @@ function parseRunPolicyEvaluationFromBody(
   }
 }
 
-function parseWorkflowPolicyCheckResponse(
+// Exported for tests.
+export function parseWorkflowPolicyCheckResponse(
   body: string,
 ): WorkflowPolicyCheckResult {
   try {
@@ -283,6 +289,7 @@ function parseWorkflowPolicyCheckResponse(
     return {
       hasPolicy: response.has_policy === true,
       shouldSleep: response.should_sleep === true,
+      secureRegistryEnabled: response.secure_registry_enabled === true,
       runPolicyEvaluation: parseRunPolicyEvaluation(
         response.run_policy_evaluation,
       ),
@@ -291,6 +298,7 @@ function parseWorkflowPolicyCheckResponse(
     return {
       hasPolicy: false,
       shouldSleep: false,
+      secureRegistryEnabled: false,
       runPolicyEvaluation: null,
     };
   }

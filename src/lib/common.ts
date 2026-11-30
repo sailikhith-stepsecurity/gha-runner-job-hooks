@@ -16,7 +16,7 @@ export type RetryOptions = {
   headers?: Record<string, string>;
 };
 
-type HttpResponse = { statusCode: number; body: string };
+export type HttpResponse = { statusCode: number; body: string };
 
 // ---------------------------------------------------------------------------
 // Logging — every line is prefixed with the [StepSecurity] marker so the
@@ -96,6 +96,58 @@ export function httpGet(
   });
 }
 
+// POST a JSON body.
+export function httpPostJson(
+  url: string | URL,
+  body: unknown,
+  timeoutMs: number,
+  headers: Record<string, string> = {},
+): Promise<HttpResponse> {
+  return new Promise((resolve, reject) => {
+    const parsedUrl = typeof url === "string" ? new URL(url) : url;
+    const client = parsedUrl.protocol === "http:" ? http : https;
+    const payload = body === undefined ? "" : JSON.stringify(body);
+
+    const request = client.request(
+      parsedUrl,
+      {
+        method: "POST",
+        headers: {
+          ...headers,
+          "content-type": "application/json",
+          "content-length": Buffer.byteLength(payload),
+        },
+        timeout: timeoutMs,
+        agent: envProxyAgent(parsedUrl),
+      },
+      (response) => {
+        let data = "";
+        response.setEncoding("utf8");
+        response.on("data", (chunk: string) => {
+          data += chunk;
+        });
+        response.on("error", reject);
+        response.on("aborted", () => {
+          reject(new Error("Response aborted"));
+        });
+        response.on("end", () => {
+          resolve({ statusCode: response.statusCode || 0, body: data });
+        });
+      },
+    );
+
+    request.on("timeout", () => {
+      request.destroy(new Error("Request timeout"));
+    });
+
+    request.on("error", (error: Error) => {
+      reject(error);
+    });
+
+    request.end(payload);
+  });
+}
+
 // Stream a URL to a file, following redirects (GitHub release assets redirect
 // to their storage host). `timeoutMs` is a socket inactivity timeout.
 export function httpDownload(
@@ -168,6 +220,41 @@ export async function getWithRetry(
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     try {
       return await httpGet(url, timeoutMs, headers);
+    } catch (error) {
+      lastError = error;
+      if (
+        attempt < maxAttempts - 1 &&
+        shouldRetryRequestError(error, retryOnConnectionRefused)
+      ) {
+        await sleep(retryDelayMs);
+        continue;
+      }
+
+      break;
+    }
+  }
+
+  throw lastError;
+}
+
+// Retries request errors only, never an HTTP status.
+export async function postJsonWithRetry(
+  url: string | URL,
+  body: unknown,
+  options: RetryOptions,
+): Promise<HttpResponse> {
+  const {
+    timeoutMs,
+    maxAttempts,
+    retryDelayMs,
+    retryOnConnectionRefused = true,
+    headers = {},
+  } = options;
+  let lastError: unknown = null;
+
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    try {
+      return await httpPostJson(url, body, timeoutMs, headers);
     } catch (error) {
       lastError = error;
       if (

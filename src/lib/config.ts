@@ -11,6 +11,8 @@ const DEFAULT_RETRY_DELAY_MS = 1000;
 const DEFAULT_K8S_POLL_TIMEOUT_MS = 10000;
 const DEFAULT_K8S_POLL_INTERVAL_MS = 1000;
 const DEFAULT_K8S_SLEEP_FALLBACK_MS = 10000;
+const DEFAULT_SR_SESSION_TIMEOUT_MS = 10000;
+const DEFAULT_SR_SUMMARY_RETRY_DELAY_MS = 3000;
 
 type ParsedBoolean = {
   value: boolean;
@@ -76,6 +78,18 @@ export const Config = {
         DEFAULT_K8S_SLEEP_FALLBACK_MS,
       ),
     },
+  },
+
+  secureRegistry: {
+    sessionTimeoutMs: readPositiveIntegerEnv(
+      "STEP_SR_SESSION_TIMEOUT_MS",
+      DEFAULT_SR_SESSION_TIMEOUT_MS,
+    ),
+    summaryRetryDelayMs: readNonNegativeIntegerEnv(
+      "STEP_SR_SUMMARY_RETRY_DELAY_MS",
+      DEFAULT_SR_SUMMARY_RETRY_DELAY_MS,
+    ),
+    npmrcMode: process.env.STEP_SR_NPMRC_MODE === "644" ? 0o644 : 0o600,
   },
 
   linux: {

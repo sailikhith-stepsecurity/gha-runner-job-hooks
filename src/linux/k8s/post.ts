@@ -1,6 +1,7 @@
 import { logInfo } from "../../lib/common";
 import { Config } from "../../lib/config";
 import { getGithubRunContext } from "../../lib/github-context";
+import { cleanupSecureRegistry } from "../../lib/secure-registry";
 import { fetchAndAppendSummary } from "../../lib/summary";
 
 export async function runK8sPostJobHook(): Promise<void> {
@@ -14,6 +15,8 @@ export async function runK8sPostJobHook(): Promise<void> {
     },
     Config.hooks.retry,
   );
+
+  await cleanupSecureRegistry();
 
   if (outcome.status === "written") {
     logInfo("Summary added to job output");

@@ -24,6 +24,10 @@ export function readCorrelationId(agentJsonPath: string): string {
   return readString(readJsonFile(agentJsonPath), "correlation_id");
 }
 
+export function readAgentApiKey(agentJsonPath: string): string {
+  return readString(readJsonFile(agentJsonPath), "api_key");
+}
+
 // ---------------------------------------------------------------------------
 // Linux persistent agent — rewrite agent.json in place with this job's context.
 // Other fields in the file are kept.

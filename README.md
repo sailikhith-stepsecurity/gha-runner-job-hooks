@@ -92,6 +92,9 @@ apply to every job on that runner.
 | `STEP_HOOK_K8S_POLL_TIMEOUT_MS` | `10000`                         | k8s-only maximum outer wait time for policy application in the pre-hook. |
 | `STEP_HOOK_K8S_POLL_INTERVAL_MS` | `1000`                        | k8s-only delay in milliseconds between policy-status checks in the pre-hook. |
 | `STEP_HOOK_K8S_SLEEP_FALLBACK_MS` | `10000`                       | k8s-only sleep duration in milliseconds when policy status resolves to `SLEEP`. |
+| `STEP_SR_NPMRC_MODE`      | `600`                                  | File mode of the per-job npm config for secure-registry. Set `644` when jobs run in containers as a non-root user. |
+| `STEP_SR_SESSION_TIMEOUT_MS` | `10000`                             | HTTP socket inactivity timeout in milliseconds for secure-registry requests. |
+| `STEP_SR_SUMMARY_RETRY_DELAY_MS` | `3000`                          | Delay in milliseconds before retrying an empty secure-registry summary. |
 
 Notes:
 
@@ -128,6 +131,13 @@ honor the same variables.
 
 The proxy settings apply only to requests made by the hooks. The agent's own
 telemetry is configured separately.
+
+## Secure registry
+
+When the Policy Store enables secure-registry for a run, the Linux VM and ARC
+pre-hooks point npm at the tenant's secure-registry for that job, and the
+post-hook removes the configuration and adds a summary. npm is left unchanged
+when it already uses a non-default registry or when setup fails.
 
 ## Runner hook variables
 
@@ -192,6 +202,7 @@ can still cancel the job by terminating the runner worker.
 ```bash
 npm ci
 npm run typecheck
+npm test
 npm run build
 ```
 
