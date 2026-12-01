@@ -1,6 +1,8 @@
 import * as fs from "fs";
 import * as path from "path";
 
+import { restrictToCurrentUser } from "./acl";
+
 export const NPMRC_NAME = "stepsecurity-sr.npmrc";
 const STATE_NAME = ".stepsecurity-sr-state.json";
 
@@ -20,6 +22,12 @@ export function writeState(
     fs.writeFileSync(fd, JSON.stringify(state), "utf8");
   } finally {
     fs.closeSync(fd);
+  }
+  try {
+    restrictToCurrentUser(statePath);
+  } catch (error) {
+    fs.rmSync(statePath, { force: true });
+    throw error;
   }
 }
 
