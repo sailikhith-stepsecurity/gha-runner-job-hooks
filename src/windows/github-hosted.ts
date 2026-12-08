@@ -3,7 +3,6 @@ import { randomUUID } from "crypto";
 
 import { logInfo, runCommand, waitForFile } from "../lib/common";
 import { Config } from "../lib/config";
-import { toBase64Utf8 } from "../lib/encoding";
 import { printFileRaw, removeFileIfExists, removeStaleFiles } from "../lib/files";
 import { getGithubRunContext } from "../lib/github-context";
 import {
@@ -13,7 +12,11 @@ import {
   resetAgentPlaceholders,
 } from "../lib/agent-json";
 import { emitWindowsMarker } from "../lib/markers";
-import { NO_POLICY, resolveWindowsScopedOwner } from "./scope";
+import {
+  NO_POLICY,
+  prejobPolicySignal,
+  resolveWindowsScopedOwner,
+} from "./scope";
 import {
   fetchWorkflowPolicyCheck,
   handleBlockedRunPolicyEvaluation,
@@ -85,10 +88,15 @@ export async function runGithubHostedPreHook(): Promise<void> {
   handleBlockedRunPolicyEvaluation(runPolicyEvaluation);
   logInfo(`Step Security Job Correlation ID: ${correlationId}`);
 
-  const encoded = toBase64Utf8(
-    `${ctx.githubRepository}/${ctx.workflow}/${ctx.runId}|${correlationId}`,
+  emitWindowsMarker(
+    prejobPolicySignal(
+      scopedOwner ?? ctx.owner,
+      ctx.repo,
+      ctx.workflow,
+      ctx.runId,
+      correlationId,
+    ),
   );
-  emitWindowsMarker(`step_policy_prejob_${encoded}`);
 
   const readyFile = Config.windows.files.ready(correlationId);
   const enforced = await waitForFile(readyFile, READY_TIMEOUT_SECONDS, 1000);

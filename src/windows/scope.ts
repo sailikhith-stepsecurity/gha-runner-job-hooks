@@ -1,5 +1,6 @@
 import { logErrorAnnotation, logWarning } from "../lib/common";
 import { Config } from "../lib/config";
+import { toBase64Utf8 } from "../lib/encoding";
 import { getScopedOwner } from "../lib/github-context";
 import { WorkflowPolicyCheckResult } from "../lib/policy";
 
@@ -27,3 +28,15 @@ export const NO_POLICY: WorkflowPolicyCheckResult = {
   secureRegistryEnabled: false,
   runPolicyEvaluation: null,
 };
+
+// Same owner as the policy check, so the agent fetches the same policy.
+export function prejobPolicySignal(
+  owner: string,
+  repo: string,
+  workflow: string,
+  runId: string,
+  correlationId: string,
+): string {
+  const payload = `${owner}/${repo}/${workflow}/${runId}|${correlationId}`;
+  return `step_policy_prejob_${toBase64Utf8(payload)}`;
+}
